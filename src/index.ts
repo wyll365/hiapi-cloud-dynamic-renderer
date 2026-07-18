@@ -67,16 +67,35 @@ const schemas:ComputedRef<Array<HiapiCloudSchema>> = computed(()=>props.layout?.
     fs.writeFileSync(absOutputFile, content)
     console.log(`✅ [DynamicRenderer] 已生成 (${modules.length} 个组件)`)
   }
+  let watcher = null;
 
   return {
     name: 'vite-plugin-dynamic-renderer',
     // apply: 'serve', // 仅开发模式生效
-    buildStart() {
-      generateRenderer()
-      // 监听组件目录变化
-      const watcher = chokidar.watch(dirs, {ignoreInitial: true})
-      watcher.on('add', generateRenderer)
-      watcher.on('unlink', generateRenderer)
+    config(config, { command }) {
+      this._isBuild = command === 'build'
     },
+
+    buildStart() {
+        generateRenderer();
+
+      // 只有在 dev 模式下才启动文件监听
+      if (this._isBuild) return
+
+      if (!this._watcher) {
+        this._watcher = chokidar.watch(dirs, { ignoreInitial: true })
+        this._watcher.on('add', generateRenderer)
+        this._watcher.on('unlink', generateRenderer)
+      }
+
+    },
+    closeBundle() {
+      // Vite/Rollup 整个流程结束时调用，这里关闭 watcher 比较保险
+      if (this._watcher) {
+        this._watcher.close()
+        this._watcher = null
+      }
+    },
+
   }
 }
